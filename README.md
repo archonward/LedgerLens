@@ -287,6 +287,13 @@ Review [docs/ingestion.md](docs/ingestion.md) before treating extraction output 
 extraction does not validate financial figures, infer currencies or units, recover scanned text,
 or preserve table structure reliably.
 
+## Planned corpus expansion
+
+The current reviewed PDF corpus focuses on NVIDIA earnings reports. A future milestone is planned
+to expand the corpus to reports from 10 different companies while preserving the same per-document
+evidence validation, provenance, review, reconciliation, and citation requirements. No additional
+companies or reports are included yet.
+
 ## Local development and cluster execution
 
 Local Windows or Linux development is sufficient for current ingestion and retrieval, and future
