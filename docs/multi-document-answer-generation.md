@@ -58,14 +58,15 @@ Reports are never merged into one citation or corpus.
 
 ## Grounding and result states
 
-Model output is processed by grounding policy 1.2. Its positive-revenue-growth-only normalization
-accepts the exact sequence `showed an increase` as equivalent to `increased`, while retaining the
-original model output and recording the normalization in diagnostics. The existing lexical,
-forbidden-character, length, sentence-count, required-term, and direction checks reject invented
-figures, causal or forecast language, opposite relationships, unsupported vocabulary, citations,
-and output-contract violations. Rejected raw text is never presented as the accepted explanation
-and is absent from normal provenance. The existing explicit rejected-output handler remains
-available for local Git-ignored debugging.
+Model output is processed by grounding policy 1.3. Its positive-revenue-growth-only normalization
+accepts `showed an increase` as equivalent to `increased` only when those words are contiguous and
+separated solely by whitespace. It retains the original model output and records the normalization
+in diagnostics. Question-form output and punctuation-separated phrase variants are rejected. The
+existing lexical, forbidden-character, length, sentence-count, required-term, and direction checks
+reject invented figures, causal or forecast language, opposite relationships, unsupported
+vocabulary, citations, and output-contract violations. Rejected raw text is never presented as the
+accepted explanation and is absent from normal provenance. The existing explicit rejected-output
+handler remains available for local Git-ignored debugging.
 
 `MultiDocumentGeneratedAnswer.status` distinguishes four outcomes:
 

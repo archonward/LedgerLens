@@ -26,7 +26,7 @@ from ledgerlens.financial_facts import FinancialFact, VerificationStatus
 from ledgerlens.retrieval.bm25 import EvidenceCorpus
 
 GENERATION_SCHEMA_VERSION = "1.3"
-GROUNDING_POLICY_VERSION = "1.2"
+GROUNDING_POLICY_VERSION = "1.3"
 _WORDS = re.compile(r"[A-Za-z]+(?:'[A-Za-z]+)?")
 _FORBIDDEN = frozenset("0123456789$%€£¥[]{}<>")
 _COMMON_WORDS = frozenset(
@@ -69,6 +69,7 @@ class GroundingRejectionCode(StrEnum):
     DISALLOWED_VOCABULARY = "disallowed_vocabulary"
     MISSING_REQUIRED_TERM_GROUP = "missing_required_term_group"
     MULTIPLE_SENTENCES = "multiple_sentences"
+    QUESTION_OUTPUT = "question_output"
 
 
 @dataclass(frozen=True)
@@ -681,17 +682,29 @@ def _diagnose_explanation(
     forbidden = tuple(sorted({character for character in explanation if character in _FORBIDDEN}))
     if forbidden:
         codes.append(GroundingRejectionCode.FORBIDDEN_CHARACTER)
-    raw_words = tuple(word.casefold() for word in _WORDS.findall(explanation))
-    normalized_words = list(raw_words)
+    word_matches = tuple(_WORDS.finditer(explanation))
+    raw_words = tuple(match.group().casefold() for match in word_matches)
+    normalized_words: list[str] = []
     applied_normalizations: list[str] = []
-    for source, replacement in phrase_normalizations:
-        index = 0
-        while index <= len(normalized_words) - len(source):
-            if tuple(normalized_words[index : index + len(source)]) == source:
-                normalized_words[index : index + len(source)] = [replacement]
+    index = 0
+    while index < len(raw_words):
+        for source, replacement in phrase_normalizations:
+            end = index + len(source)
+            words_match = raw_words[index:end] == source
+            whitespace_separated = end <= len(word_matches) and all(
+                explanation[
+                    word_matches[position].end() : word_matches[position + 1].start()
+                ].isspace()
+                for position in range(index, end - 1)
+            )
+            if words_match and whitespace_separated:
+                normalized_words.append(replacement)
                 applied_normalizations.append(f"{' '.join(source)} -> {replacement}")
-            else:
-                index += 1
+                index = end
+                break
+        else:
+            normalized_words.append(raw_words[index])
+            index += 1
     words = set(normalized_words)
     if not words:
         codes.append(GroundingRejectionCode.NO_LEXICAL_WORDS)
@@ -704,6 +717,8 @@ def _diagnose_explanation(
     sentence_terminals = len(re.findall(r"[.!?]", explanation))
     if sentence_terminals > 1:
         codes.append(GroundingRejectionCode.MULTIPLE_SENTENCES)
+    if "?" in explanation:
+        codes.append(GroundingRejectionCode.QUESTION_OUTPUT)
     diagnostic = GroundingDiagnostic(
         accepted=not codes,
         rejection_codes=tuple(codes),

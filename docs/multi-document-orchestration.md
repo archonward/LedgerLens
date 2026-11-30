@@ -56,7 +56,7 @@ facts, and records:
 
 - generation status `not_attempted`;
 - `model_invoked: false` and `answer_generator_invoked: false`;
-- grounding policy version `1.2` for boundary visibility, not as a claim that it ran; and
+- grounding policy version `1.3` for boundary visibility, not as a claim that it ran; and
 - reason `existing_generator_requires_one_validating_corpus`.
 
 On selection or compatibility failure, status is `abstained`, no calculation is returned, and the

@@ -28,9 +28,12 @@ from ledgerlens.generation import (
     AnswerTask,
     ExplanationValidationStatus,
     GenerationProvenance,
+    GroundingDiagnostic,
     GroundingRejectionCode,
     InferenceConfig,
     ModelIdentity,
+    _diagnose_explanation,
+    _grounded_conclusion,
 )
 from ledgerlens.retrieval.bm25 import EvidenceCorpus, EvidencePage
 
@@ -54,6 +57,8 @@ def _fixture() -> tuple[EvidenceCorpus, dict[str, FinancialFact]]:
         ("Revenue", "$150"),
         ("Revenue", "$100"),
         ("Net income", "$30"),
+        ("Revenue", "$50"),
+        ("Revenue", "$100"),
     )
     pages = []
     for number, (metric, value) in enumerate(rows, 1):
@@ -118,6 +123,10 @@ def _fixture() -> tuple[EvidenceCorpus, dict[str, FinancialFact]]:
         "current_revenue": fact(1, "revenue-2025", "revenue", "$150", "150", current),
         "prior_revenue": fact(2, "revenue-2024", "revenue", "$100", "100", prior),
         "net_income": fact(3, "net-income-2025", "net_income", "$30", "30", current),
+        "negative_current_revenue": fact(
+            4, "negative-revenue-2025", "revenue", "$50", "50", current
+        ),
+        "zero_current_revenue": fact(5, "zero-revenue-2025", "revenue", "$100", "100", current),
     }
 
 
@@ -147,6 +156,24 @@ def _growth_request(corpus: EvidenceCorpus, facts: dict[str, FinancialFact]) -> 
         calculation,
         corpus,
     )
+
+
+def _margin_request(corpus: EvidenceCorpus, facts: dict[str, FinancialFact]) -> AnswerRequest:
+    profit = facts["net_income"]
+    revenue = facts["current_revenue"]
+    calculation = profit_margin(FactOperand(profit, corpus), FactOperand(revenue, corpus))
+    return AnswerRequest(
+        "What was the net profit margin?",
+        AnswerTask.NET_PROFIT_MARGIN,
+        (profit, revenue),
+        calculation,
+        corpus,
+    )
+
+
+def _policy_diagnostic(request: AnswerRequest, output: str) -> GroundingDiagnostic:
+    _conclusion, allowed, required, phrase_normalizations = _grounded_conclusion(request)
+    return _diagnose_explanation(output, allowed, required, phrase_normalizations)[1]
 
 
 def test_growth_answer_separates_reported_computed_and_model_content() -> None:
@@ -202,7 +229,7 @@ def test_equivalent_noncausal_growth_wording_is_accepted(output: str) -> None:
         answer.provenance.grounding_diagnostic.applied_phrase_normalizations
         == expected_normalizations
     )
-    assert answer.provenance.to_dict()["grounding_policy_version"] == "1.2"
+    assert answer.provenance.to_dict()["grounding_policy_version"] == "1.3"
     assert answer.provenance.model_output_sha256 == _sha256(output)
     assert "Additionally accepted wording: showed an increase" in backend.prompt
     allowed_line = next(
@@ -234,22 +261,85 @@ def test_showed_an_increase_refinement_rejects_unsupported_variants(output: str)
     assert answer.provenance.grounding_diagnostic.rejection_codes
 
 
+@pytest.mark.parametrize(
+    "output",
+    (
+        "Revenue showed, an increase from the prior fiscal year.",
+        "Revenue showed-an increase from the prior fiscal year.",
+        "Revenue showed / an increase from the prior fiscal year.",
+    ),
+)
+def test_controlled_phrase_requires_whitespace_only_separation(output: str) -> None:
+    corpus, facts = _fixture()
+
+    answer = AnswerGenerator(MockBackend(output)).generate(_growth_request(corpus, facts))
+
+    assert answer.status is AnswerStatus.ABSTAINED
+    diagnostic = answer.provenance.grounding_diagnostic
+    assert diagnostic is not None
+    assert GroundingRejectionCode.DISALLOWED_VOCABULARY in diagnostic.rejection_codes
+    assert diagnostic.applied_phrase_normalizations == ()
+    assert "showed" in diagnostic.disallowed_words
+
+
+def test_question_is_not_accepted_as_affirmative_explanation() -> None:
+    corpus, facts = _fixture()
+    output = "Revenue showed an increase from the prior fiscal year?"
+
+    answer = AnswerGenerator(MockBackend(output)).generate(_growth_request(corpus, facts))
+
+    assert answer.status is AnswerStatus.ABSTAINED
+    assert answer.provenance.model_output_sha256 == _sha256(output)
+    diagnostic = answer.provenance.grounding_diagnostic
+    assert diagnostic is not None
+    assert GroundingRejectionCode.QUESTION_OUTPUT in diagnostic.rejection_codes
+
+
+@pytest.mark.parametrize("direction", ("negative", "zero"))
+def test_controlled_phrase_is_not_enabled_for_nonpositive_growth(direction: str) -> None:
+    corpus, facts = _fixture()
+    positive_request = _growth_request(corpus, facts)
+    current = facts[f"{direction}_current_revenue"]
+    prior = facts["prior_revenue"]
+    calculation = year_over_year_growth(
+        FactOperand(current, corpus),
+        FactOperand(prior, corpus),
+    )
+    assert (
+        calculation.computed_value < 0
+        if direction == "negative"
+        else calculation.computed_value == 0
+    )
+    request = replace(positive_request, facts=(current, prior), calculation=calculation)
+
+    diagnostic = _policy_diagnostic(
+        request, "Revenue showed an increase from the prior fiscal year."
+    )
+
+    assert diagnostic.accepted is False
+    assert diagnostic.applied_phrase_normalizations == ()
+    assert GroundingRejectionCode.DISALLOWED_VOCABULARY in diagnostic.rejection_codes
+
+
+def test_controlled_phrase_is_not_enabled_for_margin_task() -> None:
+    corpus, facts = _fixture()
+
+    diagnostic = _policy_diagnostic(
+        _margin_request(corpus, facts),
+        "Revenue showed an increase from the prior fiscal year.",
+    )
+
+    assert diagnostic.accepted is False
+    assert diagnostic.applied_phrase_normalizations == ()
+    assert GroundingRejectionCode.DISALLOWED_VOCABULARY in diagnostic.rejection_codes
+
+
 def test_net_profit_margin_answer_uses_validated_inputs() -> None:
     corpus, facts = _fixture()
-    profit = facts["net_income"]
-    revenue = facts["current_revenue"]
-    calculation = profit_margin(FactOperand(profit, corpus), FactOperand(revenue, corpus))
-    request = AnswerRequest(
-        "What was the net profit margin?",
-        AnswerTask.NET_PROFIT_MARGIN,
-        (profit, revenue),
-        calculation,
-        corpus,
-    )
 
     answer = AnswerGenerator(
         MockBackend("Net income represented a portion of revenue for the fiscal year.")
-    ).generate(request)
+    ).generate(_margin_request(corpus, facts))
 
     assert answer.status is AnswerStatus.ANSWERED
     assert answer.computed_value is not None

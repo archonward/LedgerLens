@@ -3,7 +3,7 @@
 Milestone 8B Phase 3A adds a validation-only boundary in
 `ledgerlens.multi_document_generation`. It does not generate prose or invoke Ollama, Qwen, or any
 other model. The single-document `AnswerRequest`, `AnswerGenerator`, CLI, and grounding policy are
-shared with the answer-generation pathway; the current grounding policy version is 1.2.
+shared with the answer-generation pathway; the current grounding policy version is 1.3.
 
 ## Request contract
 

@@ -602,7 +602,7 @@ def test_multi_document_generation_contract_validates_distinct_corpora(
     assert len({citation.annual_report.document_id for citation in margin.citations}) == 2
     payload = result.to_dict()
     assert payload["generation"]["model_invoked"] is False  # type: ignore[index]
-    assert payload["generation"]["grounding_policy_version"] == "1.2"  # type: ignore[index]
+    assert payload["generation"]["grounding_policy_version"] == "1.3"  # type: ignore[index]
 
 
 def test_multi_document_generation_rejects_missing_and_incorrect_source_mappings(
@@ -770,7 +770,7 @@ def test_multi_document_answer_generation_accepts_controlled_showed_phrase(
     assert answer.provenance.grounding_diagnostic.applied_phrase_normalizations == (
         "showed an increase -> increased",
     )
-    assert answer.provenance.to_dict()["grounding_policy_version"] == "1.2"
+    assert answer.provenance.to_dict()["grounding_policy_version"] == "1.3"
 
 
 def test_multi_document_answer_generation_abstains_before_invalid_mapping_inference(
@@ -839,6 +839,8 @@ def test_multi_document_answer_generation_revalidates_fabricated_validated_resul
         "Revenue did not show an increase from the prior fiscal year.",
         "Revenue showed no increase from the prior fiscal year.",
         "Revenue showed an increase by 50 percent.",
+        "Revenue showed, an increase from the prior fiscal year.",
+        "Revenue showed an increase from the prior fiscal year?",
     ),
 )
 def test_multi_document_answer_generation_rejects_unsupported_model_statement(
@@ -861,7 +863,10 @@ def test_multi_document_answer_generation_rejects_unsupported_model_statement(
     assert answer.provenance.explanation_validation is ExplanationValidationStatus.FAILED
     diagnostic = answer.provenance.grounding_diagnostic
     assert diagnostic is not None
-    assert GroundingRejectionCode.DISALLOWED_VOCABULARY in diagnostic.rejection_codes
+    if "?" in model_output:
+        assert GroundingRejectionCode.QUESTION_OUTPUT in diagnostic.rejection_codes
+    else:
+        assert GroundingRejectionCode.DISALLOWED_VOCABULARY in diagnostic.rejection_codes
     if any(character.isdigit() for character in model_output):
         assert GroundingRejectionCode.FORBIDDEN_CHARACTER in diagnostic.rejection_codes
     assert answer.to_dict()["generation_outcome"]["explanation_accepted"] is False  # type: ignore[index]

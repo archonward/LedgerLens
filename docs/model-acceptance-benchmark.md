@@ -97,11 +97,15 @@ Policy `1.2` adds only the positive-revenue-growth phrase normalization `showed 
 address the later observed Qwen wording. New runs use benchmark schema `1.3`, retain the exact raw
 output hash, and expose any applied normalization in the grounding diagnostic.
 
+Policy `1.3` requires whitespace-only separation within that phrase and rejects question-form
+output. Use a policy-1.3 destination for new comparisons; existing benchmark artifacts remain
+unchanged.
+
 For an after-change comparison, use a new destination rather than overwriting the baseline:
 
 ```powershell
 uv run python scripts/benchmark_ollama_generation.py --run-live `
-  --output-directory artifacts/evaluation/ollama-generation-grounding-policy-1-2
+  --output-directory artifacts/evaluation/ollama-generation-grounding-policy-1-3
 ```
 
 Compare the exact model digest, source identities, case definitions, inference settings, per-run

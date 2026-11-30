@@ -65,4 +65,4 @@ and backend failure. `reference_checks_passed` covers only the supplied numeric 
 The path-relative inputs, fixed settings, fingerprint and protected outputs prepare later Slurm
 submission and aggregation. Phase 3C adds no Slurm scripts, scheduling, hardware selection, model
 downloads, or cluster execution. The small task-specific set cannot establish broad financial QA
-quality, and policy 1.2 remains a narrow lexical safety boundary.
+quality, and policy 1.3 remains a narrow lexical safety boundary.

@@ -147,15 +147,17 @@ Schema version `1.3` adds applied phrase normalizations to the safe grounding di
 field explains policy-driven lexical equivalence without replacing the accepted model sentence or
 its exact output hash.
 
-Grounding policy `1.2` retains policy `1.1`'s noun/verb direction pairs and adds one controlled,
-task-specific normalization for positive revenue growth: the exact lexical sequence
-`showed an increase` is validated as the already-authorized direction `increased`. It is not added
-to the general vocabulary allowlist and is not enabled for other tasks or result directions. The
-accepted explanation remains the original model output, its output hash remains unchanged, and
-the grounding diagnostic records the applied normalization. Opposite directions, negation,
-numbers, currencies, percentages, citations, causes, forecasts, unsupported claims, and additional
-financial relationships remain disallowed. All other lexical, sentence-count, and
-forbidden-character checks are unchanged.
+Grounding policy `1.2` retained policy `1.1`'s noun/verb direction pairs and added one controlled,
+task-specific normalization for positive revenue growth: `showed an increase` is validated as the
+already-authorized direction `increased`. Policy `1.3` tightens that normalization so its words
+must be contiguous and separated only by whitespace; punctuation-separated forms do not match.
+Policy `1.3` also rejects question-form output rather than treating it as an affirmative financial
+explanation. The phrase is not added to the general vocabulary allowlist and is not enabled for
+other tasks or result directions. The accepted explanation remains the original model output, its
+output hash remains unchanged, and the grounding diagnostic records any applied normalization.
+Opposite directions, negation, numbers, currencies, percentages, citations, causes, forecasts,
+unsupported claims, and additional financial relationships remain disallowed. All other lexical,
+sentence-count, and forbidden-character checks are unchanged.
 
 ## Reviewed NVIDIA demonstration
 
@@ -205,7 +207,7 @@ The [deterministic orchestration layer](orchestration.md) can construct the two 
 revalidation, calculation reproduction, grounding, citation, or abstention boundaries.
 
 The separate [multi-document answer generator](multi-document-answer-generation.md) reuses this
-same backend protocol, model identity, provenance types, and grounding policy 1.2 after
+same backend protocol, model identity, provenance types, and grounding policy 1.3 after
 fresh source-specific validation. It has distinct request, citation, result, and status types so
 facts from different annual reports are never forced through this module's single-corpus
 `AnswerRequest`.
