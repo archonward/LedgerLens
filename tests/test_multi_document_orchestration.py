@@ -602,7 +602,7 @@ def test_multi_document_generation_contract_validates_distinct_corpora(
     assert len({citation.annual_report.document_id for citation in margin.citations}) == 2
     payload = result.to_dict()
     assert payload["generation"]["model_invoked"] is False  # type: ignore[index]
-    assert payload["generation"]["grounding_policy_version"] == "1.1"  # type: ignore[index]
+    assert payload["generation"]["grounding_policy_version"] == "1.2"  # type: ignore[index]
 
 
 def test_multi_document_generation_rejects_missing_and_incorrect_source_mappings(
@@ -753,6 +753,26 @@ def test_multi_document_answer_generation_accepts_cross_report_margin_explanatio
     assert answer.provenance.explanation_validation is ExplanationValidationStatus.PASSED
 
 
+def test_multi_document_answer_generation_accepts_controlled_showed_phrase(
+    tmp_path: Path,
+) -> None:
+    orchestration, corpora = _cross_document_growth_result(tmp_path)
+    output = "Revenue showed an increase from the prior fiscal year."
+    backend = _ControlledBackend(output)
+
+    answer = MultiDocumentAnswerGenerator(backend).generate(
+        _generation_request(orchestration), corpora
+    )
+
+    assert answer.status is MultiDocumentAnswerStatus.ANSWERED
+    assert answer.model_generated_explanation == output
+    assert answer.provenance.grounding_diagnostic is not None
+    assert answer.provenance.grounding_diagnostic.applied_phrase_normalizations == (
+        "showed an increase -> increased",
+    )
+    assert answer.provenance.to_dict()["grounding_policy_version"] == "1.2"
+
+
 def test_multi_document_answer_generation_abstains_before_invalid_mapping_inference(
     tmp_path: Path,
 ) -> None:
@@ -813,10 +833,12 @@ def test_multi_document_answer_generation_revalidates_fabricated_validated_resul
 @pytest.mark.parametrize(
     "model_output",
     (
-        "Revenue increased because demand grew.",
-        "Revenue will increase from the prior fiscal year.",
-        "Revenue decreased from the prior fiscal year.",
-        "Revenue increased by 50 percent.",
+        "Revenue showed an increase because demand grew.",
+        "Revenue will show an increase from the prior fiscal year.",
+        "Revenue showed a decrease from the prior fiscal year.",
+        "Revenue did not show an increase from the prior fiscal year.",
+        "Revenue showed no increase from the prior fiscal year.",
+        "Revenue showed an increase by 50 percent.",
     ),
 )
 def test_multi_document_answer_generation_rejects_unsupported_model_statement(

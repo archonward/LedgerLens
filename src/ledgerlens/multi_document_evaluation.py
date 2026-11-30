@@ -388,8 +388,8 @@ def run_multi_document_evaluation(
             "calculation_accuracy": "exact Decimal equality against the supplied reference",
             "citation_correctness": "exact role-to-document identity equality",
             "grounding_limitation": (
-                "grounding acceptance measures policy 1.1 compliance, not independent semantic "
-                "correctness"
+                f"grounding acceptance measures policy {GROUNDING_POLICY_VERSION} compliance, "
+                "not independent semantic correctness"
             ),
         },
     }

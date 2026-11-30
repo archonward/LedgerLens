@@ -25,8 +25,8 @@ from ledgerlens.calculations import (
 from ledgerlens.financial_facts import FinancialFact, VerificationStatus
 from ledgerlens.retrieval.bm25 import EvidenceCorpus
 
-GENERATION_SCHEMA_VERSION = "1.2"
-GROUNDING_POLICY_VERSION = "1.1"
+GENERATION_SCHEMA_VERSION = "1.3"
+GROUNDING_POLICY_VERSION = "1.2"
 _WORDS = re.compile(r"[A-Za-z]+(?:'[A-Za-z]+)?")
 _FORBIDDEN = frozenset("0123456789$%€£¥[]{}<>")
 _COMMON_WORDS = frozenset(
@@ -82,6 +82,7 @@ class GroundingDiagnostic:
     forbidden_characters: tuple[str, ...] = ()
     normalized_character_count: int | None = None
     sentence_terminal_count: int | None = None
+    applied_phrase_normalizations: tuple[str, ...] = ()
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -94,6 +95,7 @@ class GroundingDiagnostic:
             "forbidden_characters": list(self.forbidden_characters),
             "normalized_character_count": self.normalized_character_count,
             "sentence_terminal_count": self.sentence_terminal_count,
+            "applied_phrase_normalizations": list(self.applied_phrase_normalizations),
         }
 
 
@@ -411,8 +413,8 @@ class AnswerGenerator:
         error = self._validate_request(request)
         if error:
             return self._abstain(request, error)
-        conclusion, allowed, required = _grounded_conclusion(request)
-        prompt = _build_prompt(request, conclusion, allowed)
+        conclusion, allowed, required, phrase_normalizations = _grounded_conclusion(request)
+        prompt = _build_prompt(request, conclusion, allowed, phrase_normalizations)
         prompt_hash = _sha256(prompt)
         started_ns = time.perf_counter_ns()
         try:
@@ -426,7 +428,9 @@ class AnswerGenerator:
             )
         latency_ms = _elapsed_ms(started_ns)
         output_hash = _sha256(raw_output) if isinstance(raw_output, str) else None
-        explanation, diagnostic = _diagnose_explanation(raw_output, allowed, required)
+        explanation, diagnostic = _diagnose_explanation(
+            raw_output, allowed, required, phrase_normalizations
+        )
         if explanation is None:
             if self._rejected_output_handler is not None and isinstance(raw_output, str):
                 self._rejected_output_handler(
@@ -592,22 +596,31 @@ def _question_supports_margin(question: str) -> bool:
 
 def _grounded_conclusion(
     request: AnswerRequest,
-) -> tuple[str, frozenset[str], tuple[frozenset[str], ...]]:
+) -> tuple[
+    str,
+    frozenset[str],
+    tuple[frozenset[str], ...],
+    tuple[tuple[tuple[str, ...], str], ...],
+]:
     if request.task is AnswerTask.REVENUE_GROWTH:
         value = request.calculation.computed_value
         if value > 0:
             direction = "increased"
             equivalent_directions = frozenset({"increase", "increased"})
+            phrase_normalizations = ((("showed", "an", "increase"), "increased"),)
         elif value < 0:
             direction = "decreased"
             equivalent_directions = frozenset({"decrease", "decreased"})
+            phrase_normalizations = ()
         else:
             direction = "unchanged"
             equivalent_directions = frozenset({"unchanged"})
+            phrase_normalizations = ()
         return (
             f"Revenue {direction} from the prior fiscal year.",
             _COMMON_WORDS | {"an", "revenue"} | equivalent_directions,
             (frozenset({"revenue"}), equivalent_directions),
+            phrase_normalizations,
         )
     return (
         "Net income represented a portion of revenue for the fiscal year.",
@@ -617,14 +630,24 @@ def _grounded_conclusion(
             frozenset({"margin", "portion", "represented"}),
             frozenset({"income", "net"}),
         ),
+        (),
     )
 
 
-def _build_prompt(request: AnswerRequest, conclusion: str, allowed_words: frozenset[str]) -> str:
+def _build_prompt(
+    request: AnswerRequest,
+    conclusion: str,
+    allowed_words: frozenset[str],
+    phrase_normalizations: tuple[tuple[tuple[str, ...], str], ...],
+) -> str:
     facts = "\n".join(
         f"- {fact.fact_id}: {fact.metric}; {fact.reported_value}; "
         f"{fact.reporting_period.label}; PDF physical page {fact.evidence.physical_page_number}"
         for fact in request.facts
+    )
+    accepted_phrases = "".join(
+        f"\nAdditionally accepted wording: {' '.join(source)}"
+        for source, _replacement in phrase_normalizations
     )
     return (
         "You are LedgerLens's qualitative explanation component. Return one plain-text "
@@ -634,7 +657,7 @@ def _build_prompt(request: AnswerRequest, conclusion: str, allowed_words: frozen
         f"Validated calculation: {request.calculation.calculation_type.value}; "
         f"{request.calculation.computed_value} {request.calculation.unit.label}.\n"
         f"Allowed conclusion: {conclusion}\n"
-        f"Allowed words: {', '.join(sorted(allowed_words))}\nExplanation:"
+        f"Allowed words: {', '.join(sorted(allowed_words))}{accepted_phrases}\nExplanation:"
     )
 
 
@@ -642,6 +665,7 @@ def _diagnose_explanation(
     output: object,
     allowed: frozenset[str],
     required: tuple[frozenset[str], ...],
+    phrase_normalizations: tuple[tuple[tuple[str, ...], str], ...] = (),
 ) -> tuple[str | None, GroundingDiagnostic]:
     if not isinstance(output, str):
         diagnostic = GroundingDiagnostic(False, (GroundingRejectionCode.NON_STRING_OUTPUT,))
@@ -657,7 +681,18 @@ def _diagnose_explanation(
     forbidden = tuple(sorted({character for character in explanation if character in _FORBIDDEN}))
     if forbidden:
         codes.append(GroundingRejectionCode.FORBIDDEN_CHARACTER)
-    words = {word.casefold() for word in _WORDS.findall(explanation)}
+    raw_words = tuple(word.casefold() for word in _WORDS.findall(explanation))
+    normalized_words = list(raw_words)
+    applied_normalizations: list[str] = []
+    for source, replacement in phrase_normalizations:
+        index = 0
+        while index <= len(normalized_words) - len(source):
+            if tuple(normalized_words[index : index + len(source)]) == source:
+                normalized_words[index : index + len(source)] = [replacement]
+                applied_normalizations.append(f"{' '.join(source)} -> {replacement}")
+            else:
+                index += 1
+    words = set(normalized_words)
     if not words:
         codes.append(GroundingRejectionCode.NO_LEXICAL_WORDS)
     disallowed = tuple(sorted(words - allowed))
@@ -677,6 +712,7 @@ def _diagnose_explanation(
         forbidden_characters=forbidden,
         normalized_character_count=len(explanation),
         sentence_terminal_count=sentence_terminals,
+        applied_phrase_normalizations=tuple(applied_normalizations),
     )
     return (explanation if diagnostic.accepted else None), diagnostic
 
@@ -685,9 +721,10 @@ def _checked_explanation(
     output: object,
     allowed: frozenset[str],
     required: tuple[frozenset[str], ...],
+    phrase_normalizations: tuple[tuple[tuple[str, ...], str], ...] = (),
 ) -> str | None:
     """Compatibility wrapper retaining the original accept-or-reject behavior."""
-    return _diagnose_explanation(output, allowed, required)[0]
+    return _diagnose_explanation(output, allowed, required, phrase_normalizations)[0]
 
 
 def _unique_citations(facts: tuple[FinancialFact, ...]) -> tuple[EvidenceCitation, ...]:

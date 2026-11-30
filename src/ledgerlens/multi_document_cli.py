@@ -8,7 +8,7 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
-from ledgerlens.generation import LocalModelBackend
+from ledgerlens.generation import GROUNDING_POLICY_VERSION, LocalModelBackend
 from ledgerlens.generation.ollama import OllamaBackend
 from ledgerlens.multi_document_answer_generation import MultiDocumentAnswerStatus
 from ledgerlens.multi_document_evaluation import (
@@ -209,7 +209,9 @@ def _render_human(result: MultiDocumentWorkflowResult) -> None:
         print("Model-generated explanation:")
         print(f"- {answer.model_generated_explanation}")
     elif answer.status is MultiDocumentAnswerStatus.MODEL_OUTPUT_REJECTED:
-        print("Model-generated explanation: rejected by grounding policy 1.1")
+        print(
+            f"Model-generated explanation: rejected by grounding policy {GROUNDING_POLICY_VERSION}"
+        )
     elif answer.status is MultiDocumentAnswerStatus.INFERENCE_FAILED:
         print("Model-generated explanation: unavailable because inference failed")
     print("Annual-report citations:")

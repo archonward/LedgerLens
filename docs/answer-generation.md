@@ -143,12 +143,19 @@ Schema version `1.2` adds deterministic rejection categories and safe details su
 disallowed words, forbidden characters, and missing required-term groups. These diagnostics are
 additive. Raw rejected output remains absent from answer provenance and benchmark artifacts.
 
-Grounding policy `1.1` narrowly permits the noun/verb direction pairs `increase`/`increased` and
-`decrease`/`decreased`, selected according to the deterministic calculation sign, plus the article
-`an`. This accepts equivalent noncausal wording such as a current-year revenue increase compared
-with the prior year. The opposite direction remains disallowed, as do numbers, currencies,
-percentages, citations, causes, forecasts, unsupported claims, and additional financial
-relationships. All other lexical, sentence-count, and forbidden-character checks are unchanged.
+Schema version `1.3` adds applied phrase normalizations to the safe grounding diagnostic. This
+field explains policy-driven lexical equivalence without replacing the accepted model sentence or
+its exact output hash.
+
+Grounding policy `1.2` retains policy `1.1`'s noun/verb direction pairs and adds one controlled,
+task-specific normalization for positive revenue growth: the exact lexical sequence
+`showed an increase` is validated as the already-authorized direction `increased`. It is not added
+to the general vocabulary allowlist and is not enabled for other tasks or result directions. The
+accepted explanation remains the original model output, its output hash remains unchanged, and
+the grounding diagnostic records the applied normalization. Opposite directions, negation,
+numbers, currencies, percentages, citations, causes, forecasts, unsupported claims, and additional
+financial relationships remain disallowed. All other lexical, sentence-count, and
+forbidden-character checks are unchanged.
 
 ## Reviewed NVIDIA demonstration
 
@@ -198,7 +205,7 @@ The [deterministic orchestration layer](orchestration.md) can construct the two 
 revalidation, calculation reproduction, grounding, citation, or abstention boundaries.
 
 The separate [multi-document answer generator](multi-document-answer-generation.md) reuses this
-same backend protocol, model identity, provenance types, and unchanged grounding policy 1.1 after
+same backend protocol, model identity, provenance types, and grounding policy 1.2 after
 fresh source-specific validation. It has distinct request, citation, result, and status types so
 facts from different annual reports are never forced through this module's single-corpus
 `AnswerRequest`.

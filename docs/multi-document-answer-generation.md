@@ -37,6 +37,9 @@ configuration. Model provenance records the backend, exact model identity and re
 settings, prompt hash, output hash, response latency, grounding-policy version, and explanation
 validation diagnostics.
 
+Multi-document answer schema `1.1` adds the phrase-normalization diagnostic inherited from the
+shared policy.
+
 The prompt contains only the validated facts and reproduced calculation. It tells the model to
 return one qualitative sentence without numbers, currency, percentages, citations, causes,
 forecasts, report rankings, or facts beyond the allowed deterministic conclusion.
@@ -55,7 +58,9 @@ Reports are never merged into one citation or corpus.
 
 ## Grounding and result states
 
-Model output is processed by grounding policy 1.1 without modification. The existing lexical,
+Model output is processed by grounding policy 1.2. Its positive-revenue-growth-only normalization
+accepts the exact sequence `showed an increase` as equivalent to `increased`, while retaining the
+original model output and recording the normalization in diagnostics. The existing lexical,
 forbidden-character, length, sentence-count, required-term, and direction checks reject invented
 figures, causal or forecast language, opposite relationships, unsupported vocabulary, citations,
 and output-contract violations. Rejected raw text is never presented as the accepted explanation

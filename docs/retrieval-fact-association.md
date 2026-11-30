@@ -71,7 +71,7 @@ uv run ledgerlens answer "How much did NVIDIA revenue grow in FY2026?" `
 The semantic model and index must already exist locally. The command uses offline model loading and
 does not download or substitute a model. `--ollama` remains mandatory and still enables only the
 existing loopback `qwen3:4b-instruct` generation backend with its fixed inference configuration and
-grounding policy 1.1.
+grounding policy 1.2.
 
 Omit `--hybrid-embedding-index` to retain the prior explicit-facts CLI behavior unchanged.
 

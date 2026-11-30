@@ -5,6 +5,8 @@ from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
 
+import pytest
+
 from ledgerlens.calculations import FactOperand, profit_margin, year_over_year_growth
 from ledgerlens.financial_facts import (
     Currency,
@@ -177,17 +179,59 @@ def test_growth_answer_separates_reported_computed_and_model_content() -> None:
     assert "$150" in backend.prompt and "50.0 percent" in backend.prompt
 
 
-def test_equivalent_noncausal_growth_wording_is_accepted() -> None:
+@pytest.mark.parametrize(
+    "output",
+    (
+        "Revenue for the current fiscal year shows an increase compared to the prior year.",
+        "Revenue showed an increase from the prior fiscal year.",
+    ),
+)
+def test_equivalent_noncausal_growth_wording_is_accepted(output: str) -> None:
     corpus, facts = _fixture()
     request = _growth_request(corpus, facts)
 
-    output = "Revenue for the current fiscal year shows an increase compared to the prior year."
-    answer = AnswerGenerator(MockBackend(output)).generate(request)
+    backend = MockBackend(output)
+    answer = AnswerGenerator(backend).generate(request)
 
     assert answer.status is AnswerStatus.ANSWERED
+    assert answer.model_generated_explanation == output
     assert answer.provenance.grounding_diagnostic is not None
     assert answer.provenance.grounding_diagnostic.accepted is True
-    assert answer.provenance.to_dict()["grounding_policy_version"] == "1.1"
+    expected_normalizations = ("showed an increase -> increased",) if "showed" in output else ()
+    assert (
+        answer.provenance.grounding_diagnostic.applied_phrase_normalizations
+        == expected_normalizations
+    )
+    assert answer.provenance.to_dict()["grounding_policy_version"] == "1.2"
+    assert answer.provenance.model_output_sha256 == _sha256(output)
+    assert "Additionally accepted wording: showed an increase" in backend.prompt
+    allowed_line = next(
+        line for line in backend.prompt.splitlines() if line.startswith("Allowed words:")
+    )
+    assert "showed" not in allowed_line.split(": ", 1)[1].split(", ")
+
+
+@pytest.mark.parametrize(
+    "output",
+    (
+        "Revenue showed a decrease from the prior fiscal year.",
+        "Revenue did not show an increase from the prior fiscal year.",
+        "Revenue showed no increase from the prior fiscal year.",
+        "Revenue showed an increase because of demand.",
+        "Revenue will show an increase from the prior fiscal year.",
+        "Revenue showed an increase of 50 percent.",
+    ),
+)
+def test_showed_an_increase_refinement_rejects_unsupported_variants(output: str) -> None:
+    corpus, facts = _fixture()
+
+    answer = AnswerGenerator(MockBackend(output)).generate(_growth_request(corpus, facts))
+
+    assert answer.status is AnswerStatus.ABSTAINED
+    assert answer.abstention_reason == "model_output_failed_grounding"
+    assert answer.provenance.grounding_diagnostic is not None
+    assert answer.provenance.grounding_diagnostic.accepted is False
+    assert answer.provenance.grounding_diagnostic.rejection_codes
 
 
 def test_net_profit_margin_answer_uses_validated_inputs() -> None:

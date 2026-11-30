@@ -227,7 +227,7 @@ generator and CLI unchanged. See
 [docs/multi-document-generation.md](docs/multi-document-generation.md).
 
 The Phase 3B multi-document answer generator freshly runs that contract before every model call,
-then limits the unchanged local Qwen/Ollama interface to one grounding-policy-1.1 qualitative
+then limits the unchanged local Qwen/Ollama interface to one grounding-policy-1.2 qualitative
 sentence. Deterministic code renders all values, calculations, and separate annual-report
 citations. Fabricated validation results, rejected model output, and backend failures cannot bypass
 the boundary. See

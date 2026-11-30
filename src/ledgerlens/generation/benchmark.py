@@ -27,7 +27,7 @@ from ledgerlens.generation import (
     RejectedModelOutput,
 )
 
-BENCHMARK_SCHEMA_VERSION = "1.2"
+BENCHMARK_SCHEMA_VERSION = "1.3"
 
 
 class BenchmarkError(ValueError):

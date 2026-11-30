@@ -93,11 +93,15 @@ inspection confirmed that all three outputs used the same noncausal nominal incr
 contained no number, citation, forecast, cause, or extra financial relationship. This justified
 the narrow policy `1.1` direction-word equivalence; the raw response remains local and ignored.
 
+Policy `1.2` adds only the positive-revenue-growth phrase normalization `showed an increase` to
+address the later observed Qwen wording. New runs use benchmark schema `1.3`, retain the exact raw
+output hash, and expose any applied normalization in the grounding diagnostic.
+
 For an after-change comparison, use a new destination rather than overwriting the baseline:
 
 ```powershell
 uv run python scripts/benchmark_ollama_generation.py --run-live `
-  --output-directory artifacts/evaluation/ollama-generation-grounding-policy-1-1
+  --output-directory artifacts/evaluation/ollama-generation-grounding-policy-1-2
 ```
 
 Compare the exact model digest, source identities, case definitions, inference settings, per-run

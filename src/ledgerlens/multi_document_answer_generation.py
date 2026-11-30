@@ -32,7 +32,7 @@ from ledgerlens.multi_document_generation import (
 )
 from ledgerlens.retrieval.bm25 import EvidenceCorpus
 
-MULTI_DOCUMENT_ANSWER_SCHEMA_VERSION = "1.0"
+MULTI_DOCUMENT_ANSWER_SCHEMA_VERSION = "1.1"
 MULTI_DOCUMENT_INFERENCE_CONFIG = InferenceConfig(max_new_tokens=96, temperature=0.0)
 
 
@@ -225,6 +225,7 @@ def _build_prompt(
     citations: tuple[SourceSpecificCitation, ...],
     conclusion: str,
     allowed_words: frozenset[str],
+    phrase_normalizations: tuple[tuple[tuple[str, ...], str], ...],
 ) -> str:
     by_fact_id = {binding.fact.fact_id: binding.fact for binding in request.bindings}
     facts = "\n".join(
@@ -235,6 +236,10 @@ def _build_prompt(
         f"PDF physical page {citation.physical_page_number}"
         for citation in citations
     )
+    accepted_phrases = "".join(
+        f"\nAdditionally accepted wording: {' '.join(source)}"
+        for source, _replacement in phrase_normalizations
+    )
     return (
         "You are LedgerLens's qualitative explanation component. Return one plain-text "
         "sentence. Do not emit numbers, currency, percentages, citations, causes, forecasts, "
@@ -244,7 +249,7 @@ def _build_prompt(
         f"Validated calculation: {calculation.calculation_type.value}; "
         f"{calculation.computed_value} {calculation.unit.label}.\n"
         f"Allowed conclusion: {conclusion}\n"
-        f"Allowed words: {', '.join(sorted(allowed_words))}\nExplanation:"
+        f"Allowed words: {', '.join(sorted(allowed_words))}{accepted_phrases}\nExplanation:"
     )
 
 
@@ -300,8 +305,17 @@ class MultiDocumentAnswerGenerator:
             )
         calculation = validation.reproduced_calculation
         assert calculation is not None
-        conclusion, allowed, required = _grounded_conclusion(raw_request)  # type: ignore[arg-type]
-        prompt = _build_prompt(raw_request, calculation, validation.citations, conclusion, allowed)
+        conclusion, allowed, required, phrase_normalizations = _grounded_conclusion(  # type: ignore[arg-type]
+            raw_request
+        )
+        prompt = _build_prompt(
+            raw_request,
+            calculation,
+            validation.citations,
+            conclusion,
+            allowed,
+            phrase_normalizations,
+        )
         prompt_hash = _sha256(prompt)
         started_ns = time.perf_counter_ns()
         try:
@@ -326,7 +340,9 @@ class MultiDocumentAnswerGenerator:
             )
         latency_ms = _elapsed_ms(started_ns)
         output_hash = _sha256(raw_output) if isinstance(raw_output, str) else None
-        explanation, diagnostic = _diagnose_explanation(raw_output, allowed, required)
+        explanation, diagnostic = _diagnose_explanation(
+            raw_output, allowed, required, phrase_normalizations
+        )
         reported, computed = _validated_material(validation)
         if explanation is None:
             if self._rejected_output_handler is not None and isinstance(raw_output, str):
